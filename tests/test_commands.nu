@@ -126,7 +126,7 @@ def "embeds-remove preserves regular comments" [] {
 # =============================================================================
 
 @test
-def "find-capture-points finds print $in lines" [] {
+def "find-capture-points finds print-in lines" [] {
     let input = "ls | print $in\necho hello\nget data | print $in"
     let result = $input | find-capture-points
 
@@ -214,11 +214,12 @@ def "dependencies handles module-say example" [] {
 
     # Should find the 'say' command that calls 'hello', 'hi', and 'question'
     let say_calls = $result | where caller == 'say'
+
     assert (($say_calls | length) > 0)
 }
 
 @test
-def "dependencies handles files with @example containing same-file calls" [] {
+def "dependencies handles files with example attributes containing same-file calls" [] {
     # This tests the fix for infinite loop when @example blocks call commands defined in the same file
     let result = dependencies dotnu/commands.nu
 
@@ -226,6 +227,7 @@ def "dependencies handles files with @example containing same-file calls" [] {
     # allowed; anything else would be a false edge from an @example block.
     # (`where caller == callee` compares against the string "callee" — use a closure)
     let self_refs = $result | where {|row| $row.caller == $row.callee }
+
     assert equal ($self_refs | get caller) ['extract-exported-commands']
 }
 
@@ -236,6 +238,7 @@ def "dependencies terminates on recursive commands" [] {
     let result = dependencies tests/assets/recursive.nu
 
     let self_calls = $result | where {|row| $row.caller == $row.callee } | get caller
+
     assert equal $self_calls [countdown]
 }
 
@@ -245,20 +248,23 @@ def "dependencies excludes calls inside attribute blocks" [] {
 
     # @example should not appear as a caller
     let attr_callers = $result | where caller =~ '^@'
+
     assert (($attr_callers | length) == 0) "no attribute decorators should appear as callers"
 
     # decorated-command should call email-formatter (the call inside the function body)
     let decorated_calls = $result | where caller == 'decorated-command'
+
     assert ('email-formatter' in $decorated_calls.callee) "decorated-command should call email-formatter"
 
     # The call inside @example block should NOT appear as a dependency
     # (only the call inside the actual function body should be tracked)
     let example_calls = $result | where caller == '@example'
+
     assert (($example_calls | length) == 0) "@example should not be a caller"
 }
 
 @test
-def "dependencies ignores @something inside strings" [] {
+def "dependencies ignores an at-sign word inside strings" [] {
     let result = list-module-commands tests/assets/attribute-edge-cases.nu
 
     # email-formatter should appear as a caller (it's a real command)
@@ -266,6 +272,7 @@ def "dependencies ignores @something inside strings" [] {
 
     # main-command should call email-formatter
     let main_calls = $result | where caller == 'main-command'
+
     assert ('email-formatter' in $main_calls.callee) "main-command should call email-formatter"
 }
 
@@ -293,6 +300,7 @@ def "filter-commands-with-no-tests rejects non-dependencies input" [] {
         (try { "demo.nu" | filter-commands-with-no-tests; '' } catch {|e| $e.msg })
         (try { [[a b]; [1 2]] | filter-commands-with-no-tests; '' } catch {|e| $e.msg })
     ]
+
     for msg in $msgs { assert ($msg =~ 'dotnu dependencies') }
 }
 
@@ -514,6 +522,7 @@ def "generate-numd handles multiple blocks" [] {
 
     # Should have two code blocks
     let fence_count = $result | split row '```nu' | length
+
     assert ($fence_count >= 2)
 }
 
@@ -556,7 +565,8 @@ def "list-module-interface returns empty list when no main" [] {
 @test
 def "list-module-interface strips main prefix from subcommands" [] {
     let temp = $nu.temp-dir | path join 'test-module-interface.nu'
-    "export def main [] {}\nexport def 'main sub1' [] {}\nexport def 'main sub2' [] {}" | save -f $temp
+
+    "export def main [] {}\nexport def 'main sub1' [] {}\nexport def 'main sub2' [] {}" | save --force $temp
 
     let result = list-module-interface $temp
 
@@ -590,7 +600,7 @@ def "list-module-exports excludes non-exported" [] {
 }
 
 # Fixture matches `scope commands` ground truth:
-# nu -n -c 'use tests/assets/export-use *; scope commands | where type == custom | get name'
+# nu --no-config-file --commands 'use tests/assets/export-use *; scope commands | where type == custom | get name'
 @test
 def "list-module-exports resolves export use forms" [] {
     let result = list-module-exports tests/assets/export-use/mod.nu
@@ -655,7 +665,7 @@ def "embeds-update errors when a capture point runs more than once" [] {
 }
 
 @test
-def "embeds-update places annotations by source line, not execution order" [] {
+def "embeds-update places annotations by source line not by execution order" [] {
     # b (defined 2nd) is called before a, so results come back in reverse source order.
     # A positional pairing would put b's output under a's line; tagging by source index keeps
     # them aligned.
@@ -671,6 +681,7 @@ a
     let out = $script | embeds-update --echo | lines
     let a_idx = $out | enumerate | where item =~ 'AAA.*print' | get 0.index
     let b_idx = $out | enumerate | where item =~ 'BBB.*print' | get 0.index
+
     assert equal ($out | get ($a_idx + 1)) '# => AAA'
     assert equal ($out | get ($b_idx + 1)) '# => BBB'
 }
@@ -757,7 +768,7 @@ def "execute-and-parse-results captures output" [] {
     let script = "'test output' | print $in"
     let result = execute-and-parse-results $script ($script | find-capture-points | get index)
 
-    assert (($result | length) == 1)
+    assert equal ($result | length) 1
     assert ($result.0.capture =~ 'test output')
 }
 
@@ -766,7 +777,7 @@ def "execute-and-parse-results handles multiple capture points" [] {
     let script = "1 + 1 | print $in\n\n2 + 2 | print $in"
     let result = execute-and-parse-results $script ($script | find-capture-points | get index)
 
-    assert (($result | length) == 2)
+    assert equal ($result | length) 2
     # Each result is tagged with its source line index, so look up by identity, not position.
     assert (($result | where index == 0 | get 0.capture) =~ '2')
     assert (($result | where index == 2 | get 0.capture) =~ '4')
@@ -827,7 +838,7 @@ def "get-dotnu-capture-path returns valid path" [] {
 # =============================================================================
 
 @test
-def "find-examples detects basic @example" [] {
+def "find-examples detects basic example attribute" [] {
     let input = '@example "test" { 1 + 1 } --result 2
 def foo [] {}'
 
@@ -838,7 +849,7 @@ def foo [] {}'
 }
 
 @test
-def "find-examples detects multiple @examples" [] {
+def "find-examples detects multiple example attributes" [] {
     let input = '@example "first" { 1 } --result 1
 def foo [] {}
 
@@ -852,7 +863,7 @@ def bar [] {}'
 }
 
 @test
-def "find-examples ignores @example inside string" [] {
+def "find-examples ignores example attribute inside string" [] {
     let input = 'let x = "has @example inside"
 def foo [] {}'
 
@@ -862,7 +873,7 @@ def foo [] {}'
 }
 
 @test
-def "find-examples skips @example without --result" [] {
+def "find-examples skips example attribute without --result" [] {
     let input = '@example "no result" { 1 + 1 }
 def foo [] {}'
 
@@ -906,7 +917,7 @@ def "find-examples handles empty input" [] {
 }
 
 @test
-def "find-examples handles malformed @example" [] {
+def "find-examples handles malformed example attribute" [] {
     # Missing block - only has the attribute name
     let input = '@example
 def foo [] {}'
@@ -958,6 +969,7 @@ def foo [] {}'
 
     assert equal ($result | length) 1
     let result_value = $result | first | get original | split row "--result" | last
+
     # Full list captured: closing bracket present, not truncated at "["
     assert ($result_value | str trim | str ends-with "]")
     # Both list elements captured
@@ -983,7 +995,8 @@ def foo [] {}'
 def "execute-example runs simple expression" [] {
     # Create temp file for context
     let temp = $nu.temp-dir | path join 'test-execute-example.nu'
-    'export def dummy [] { 1 }' | save -f $temp
+
+    'export def dummy [] { 1 }' | save --force $temp
 
     let result = execute-example '1 + 1' $temp
 
@@ -1002,7 +1015,8 @@ def "execute-example runs code that names the module more than once" [] {
 @test
 def "execute-example errors on failure" [] {
     let temp = $nu.temp-dir | path join 'test-execute-example.nu'
-    'export def dummy [] { 1 }' | save -f $temp
+
+    'export def dummy [] { 1 }' | save --force $temp
 
     assert error { execute-example 'nonexistent-command' $temp }
 }
@@ -1010,7 +1024,8 @@ def "execute-example errors on failure" [] {
 @test
 def "execute-example handles multiline result" [] {
     let temp = $nu.temp-dir | path join 'test-execute-example.nu'
-    'export def dummy [] { 1 }' | save -f $temp
+
+    'export def dummy [] { 1 }' | save --force $temp
 
     let result = execute-example '[1, 2, 3]' $temp
 
@@ -1024,8 +1039,9 @@ def "execute-example handles multiline result" [] {
 @test
 def "examples-update updates result values" [] {
     let temp = $nu.temp-dir | path join 'test-examples-update-single.nu'
+
     '@example "add" { 1 + 1 } --result 0
-export def dummy [] { 1 }' | save -f $temp
+export def dummy [] { 1 }' | save --force $temp
 
     let result = examples-update $temp --echo
 
@@ -1036,11 +1052,12 @@ export def dummy [] { 1 }' | save -f $temp
 @test
 def "examples-update handles multiple examples" [] {
     let temp = $nu.temp-dir | path join 'test-examples-update-multiple.nu'
+
     '@example "first" { 1 + 1 } --result 0
 export def foo [] {}
 
 @example "second" { 2 + 2 } --result 0
-export def bar [] {}' | save -f $temp
+export def bar [] {}' | save --force $temp
 
     let result = examples-update $temp --echo
 
@@ -1052,7 +1069,8 @@ export def bar [] {}' | save -f $temp
 def "examples-update preserves file when no examples" [] {
     let temp = $nu.temp-dir | path join 'test-examples-update-none.nu'
     let content = 'export def foo [] { 1 }'
-    $content | save -f $temp
+
+    $content | save --force $temp
 
     let result = examples-update $temp --echo
 
@@ -1064,8 +1082,9 @@ def "examples-update preserves dollar signs in results" [] {
     # Test that $var references in result strings are not lost
     # (regression test for regex backreference bug)
     let temp = $nu.temp-dir | path join 'test-examples-dollar.nu'
+
     '@example "test" { "has $a variable" } --result "old"
-export def dummy [] { 1 }' | save -f $temp
+export def dummy [] { 1 }' | save --force $temp
 
     let result = examples-update $temp --echo
 
@@ -1079,9 +1098,10 @@ def "examples-update replaces a multi-line result value" [] {
     # newline, so a multi-line result (e.g. the set-x example in commands.nu) was
     # silently skipped and left stale.
     let temp = $nu.temp-dir | path join 'test-examples-multiline.nu'
+
     "@example \"ml\" { 1 + 1 } --result 'line1
 line2'
-export def dummy [] { 1 }" | save -f $temp
+export def dummy [] { 1 }" | save --force $temp
 
     let result = examples-update $temp --echo
 
@@ -1162,7 +1182,8 @@ def "split-statements provides byte positions" [] {
 def "extract-module-command embeds private deps in a runnable script" [] {
     let script = extract-module-command tests/assets/module-embed greet
 
-    let run = nu -n -c ($script + "\ngreet") | complete
+    let run = nu --no-config-file --commands ($script + "\ngreet") | complete
+
     assert equal ($run.stdout | str trim) 'hello world!'
     assert ($script =~ 'export def greet ') # originally exported commands stay exported
     assert ($script =~ '(?m)^def subject') # private deps stay private
@@ -1176,7 +1197,8 @@ def "extract-module-command exposes main as the module name" [] {
 
     assert ($script =~ 'export def module-embed ')
 
-    let run = nu -n -c ($script + "\nmodule-embed") | complete
+    let run = nu --no-config-file --commands ($script + "\nmodule-embed") | complete
+
     assert equal ($run.stdout | str trim) 'hello world!'
 }
 
@@ -1184,7 +1206,8 @@ def "extract-module-command exposes main as the module name" [] {
 def "extract-module-command follows export use into submodules" [] {
     let script = extract-module-command tests/assets/module-embed shout
 
-    let run = nu -n -c ($script + "\nshout") | complete
+    let run = nu --no-config-file --commands ($script + "\nshout") | complete
+
     assert equal ($run.stdout | str trim) 'LOUD'
     assert ($script =~ '(?m)^def shout-suffix') # submodule's private dep embedded
 }
@@ -1206,7 +1229,8 @@ def "extract-module-command passes with --allow-export-env" [] {
 
     assert ($script !~ 'export-env') # env blocks are not carried into the output
 
-    let run = nu -n -c ($script + "\nenv-greet") | complete
+    let run = nu --no-config-file --commands ($script + "\nenv-greet") | complete
+
     assert equal ($run.stdout | str trim) 'hi'
 }
 
@@ -1226,7 +1250,8 @@ def "extract-module-command refuses duplicate names across files" [] {
 def "extract-module-command handles a single-file module" [] {
     let script = extract-module-command tests/assets/export-use/helpers.nu clean
 
-    let run = nu -n -c ($script + "\nclean") | complete
+    let run = nu --no-config-file --commands ($script + "\nclean") | complete
+
     assert equal ($run.stdout | str trim) 'helpers clean'
 }
 
@@ -1241,7 +1266,8 @@ def "extract-module-command --vars scaffolds signature vars and unwraps the body
     assert ($script =~ 'export def greet-word') # exported dep still embedded
 
     # sourcing the scaffold runs the unwrapped body with the vars in scope
-    let run = nu -n -c $script | complete
+    let run = nu --no-config-file --commands $script | complete
+
     assert equal ($run.stdout | str trim) 'hello world!'
 }
 
@@ -1251,13 +1277,15 @@ def "extract-module-command --set-vars overrides defaults and implies --vars" []
 
     assert ($script =~ 'let \$upper = true')
 
-    let run = nu -n -c $script | complete
+    let run = nu --no-config-file --commands $script | complete
+
     assert equal ($run.stdout | str trim) 'HELLO WORLD!'
 }
 
 @test
 def "extract-module-command --vars preserves edited values on re-extraction" [] {
     let out = $nu.temp-dir | path join 'test-extract-vars-preserve.nu'
+
     extract-module-command tests/assets/module-embed greet-loud --vars --output $out
 
     # user edits a variable value in the saved file; re-extraction keeps the edit ...
@@ -1276,7 +1304,7 @@ def "extract-module-command --vars preserves edited values on re-extraction" [] 
 # Public API smoke test
 # =============================================================================
 
-# Runs every mod.nu-exported command in a fresh `nu -n` child that imports only the
+# Runs every mod.nu-exported command in a fresh `nu --no-config-file` child that imports only the
 # public API (`use dotnu/`) — the way users load dotnu. The star import at the top of
 # this file puts every internal command in this process's top-level scope, which masks
 # bugs in runtime name lookups (e.g. `view source <string>` resolves against
@@ -1286,6 +1314,7 @@ def "extract-module-command --vars preserves edited values on re-extraction" [] 
 @test
 def "public api runs under prefixed import alone" [] {
     let example_fixture = $nu.temp-dir | path join 'test-public-api-smoke-example.nu'
+
     "@example 'add' { 1 + 1 } --result 2\nexport def dummy [] { 1 }" | save --force $example_fixture
 
     # One entry per mod.nu export; null = not runnable headless (embed-add reads the
@@ -1310,10 +1339,12 @@ def "public api runs under prefixed import alone" [] {
 
     # A command added to mod.nu without a smoke entry here fails loudly
     let public = open dotnu/mod.nu | parse --regex '"(?<name>[^"]+)"' | get name
+
     assert equal ($snippets | columns | sort) ($public | sort) 'every mod.nu export needs a smoke snippet in this test'
 
     let body = $snippets | values | compact | str join "\n"
-    let result = ^$nu.current-exe -n -c $"use dotnu/\n($body)" | complete
+    let result = ^$nu.current-exe --no-config-file --commands $"use dotnu/\n($body)" | complete
+
     rm --force $example_fixture
     assert equal $result.exit_code 0 $"public-API smoke run failed:\n($result.stderr)"
 }

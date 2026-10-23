@@ -40,6 +40,7 @@ export def 'main test-unit' [
     --all # human view: also list passing tests (default shows only failures)
 ] {
     let flat = collect-unit-results
+
     if (machine-mode --json=$json --pretty=$pretty) {
         $flat | to json --raw
     } else {
@@ -60,6 +61,7 @@ export def 'main test-integration' [
     --update # accept changes: stage modified files in git
 ] {
     let flat = collect-integration-results --update=$update
+
     if (machine-mode --json=$json --pretty=$pretty) {
         $flat | to json --raw
     } else {
@@ -95,8 +97,10 @@ def collect-unit-results []: nothing -> table {
             let msgs = $row.output | each {|o|
                 if ($o | describe --detailed | get type) == 'record' { $o.msg? } else { $o | to text | ansi strip }
             } | compact
+
             if ($msgs | is-empty) { null } else { $msgs | str join '; ' }
         } else { null }
+
         {type: 'unit' name: $row.test status: $status file: null message: $message}
     }
 }
@@ -169,11 +173,12 @@ def collect-integration-results [--update]: nothing -> table {
 
     if $update {
         let changed = $results | where status == 'changed'
+
         if ($changed | is-not-empty) {
             $changed | each {|r|
                 ^git add $r.file
-                # Why: -e (stderr) so staging notes never corrupt the JSON on stdout in machine mode
-                print -e $"(ansi green)Staged:(ansi reset) ($r.file)"
+                # Why: --stderr so staging notes never corrupt the JSON on stdout in machine mode
+                print --stderr $"(ansi green)Staged:(ansi reset) ($r.file)"
             }
         }
     }
@@ -185,6 +190,7 @@ def collect-integration-results [--update]: nothing -> table {
 # Returns nothing so no wide table auto-renders and truncates the verdict column.
 def print-human [flat: table --all --update] {
     let to_show = if $all { $flat } else { $flat | where status != 'passed' }
+
     $to_show | each {|r| print-test-result $r }
     print-summary $flat --update=$update
 }
@@ -216,6 +222,7 @@ def print-test-result [result: record] {
         _ => "?"
     }
     let suffix = if $result.file != null { $" (ansi attr_dimmed)\(($result.file)\)(ansi reset)" } else { "" }
+
     print $"  ($icon) ($result.name)($suffix)"
     if $result.status == 'failed' and ($result.message? | is-not-empty) {
         print $"      (ansi red)($result.message)(ansi reset)"
@@ -234,7 +241,7 @@ def run-snapshot-test [name: string output_file: string command_src: closure] {
 
     try {
         $command_text + (char nl) + (do $command_src)
-        | save -f $output_file
+        | save --force $output_file
 
         # Check git diff to determine status.
         # Why: `git diff` ignores untracked files, so a brand-new snapshot would
@@ -245,6 +252,7 @@ def run-snapshot-test [name: string output_file: string command_src: closure] {
             'changed'
         } else {
             let diff_result = do { ^git diff --quiet $output_file } | complete
+
             if $diff_result.exit_code == 0 { 'passed' } else { 'changed' }
         }
 
@@ -277,24 +285,24 @@ export def 'main release' [
 
     # Update nupm.nuon file
     open nupm.nuon
-    | update description ($desc | str replace -r $'^($git_info.name) - ' '')
+    | update description ($desc | str replace --regex $'^($git_info.name) - ' '')
     | update version $git_tag
     | to nuon --indent 2
     | save --force --raw nupm.nuon
 
     # Update README.md file
     if ('README.md' | path exists) {
-        open -r 'README.md'
+        open --raw 'README.md'
         | lines
         | update 2 ('<h1 align="center">' + $desc + '</h1>')
         | str join (char nl)
         | $in + (char nl)
-        | save -f README.md
+        | save --force README.md
     }
 
     git add nupm.nuon
     git add README.md
-    git commit -m $'($git_tag) nupm version'
+    git commit --message $'($git_tag) nupm version'
     git tag $git_tag
     git push source main --tags
 

@@ -275,7 +275,7 @@ dotnu set-x <file>
 
 **Flags:**
 
-- `--regex: string` — regex to split on blocks (default: '\n+\n' - blank lines)
+- `--regex: string` — regex to split on blocks; the default splits on blank lines (default: `"\\n+\\n"`)
 - `--echo` — output script to terminal
 - `--quiet` — don't print any messages
 
@@ -358,7 +358,7 @@ dotnu generate-numd
 
 ### `dotnu extract-module-command`
 
-Extract a command with its whole dependency cascade from a module into one self-contained script. The module is imported into a clean `nu -n` process and command bodies are dumped via `view source`, so Nushell itself resolves `export use` chains, submodules and `main` renaming. Private dependencies are embedded as plain `def`, definitions come in dependency order, and imports of external modules (`std` etc.) are reproduced as `use` lines.
+Extract a command with its whole dependency cascade from a module into one self-contained script. The module is imported into a clean `nu --no-config-file` process and command bodies are dumped via `view source`, so Nushell itself resolves `export use` chains, submodules and `main` renaming. Private dependencies are embedded as plain `def`, definitions come in dependency order, and imports of external modules (`std` etc.) are reproduced as `use` lines.
 
 Importing a module runs its `export-env` blocks, so the command refuses modules containing `export-env` unless you pass `--allow-export-env` after inspecting them.
 
